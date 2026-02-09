@@ -1,0 +1,296 @@
+import React from 'react';
+import { describe, test, expect, jest, beforeEach, afterEach } from '@jest/globals';
+import { screen, waitFor, act, render } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import App from '../../App.jsx';
+import { createMockQuote, mockLocalStorage } from '../../tests/utils/testUtils.js';
+import { mockQuoteService, mockInterpretationEngine, mockUsageEngine } from '../../tests/utils/componentHelpers.js';
+import { ThemeProvider } from '../../context/ThemeContext.jsx';
+
+// Mock localStorage
+const localStorageMock = {
+  getItem: jest.fn(),
+  setItem: jest.fn(),
+  removeItem: jest.fn(),
+  clear: jest.fn(),
+};
+Object.defineProperty(window, 'localStorage', {
+  value: localStorageMock,
+});
+
+// Mock the services
+jest.mock('../../services/QuoteService.js', () => ({
+  fetchRandomQuote: jest.fn(),
+  getFallbackQuote: jest.fn(),
+}));
+
+jest.mock('../../services/InterpretationEngine.js', () => ({
+  interpretQuote: jest.fn(),
+}));
+
+jest.mock('../../services/UsageEngine.js', () => ({
+  getUsage: jest.fn(),
+}));
+
+jest.mock('../../services/StorageService.js', () => ({
+  getFavorites: jest.fn(),
+  addFavorite: jest.fn(),
+  removeFavorite: jest.fn(),
+  isFavorite: jest.fn(),
+}));
+
+describe('App Component', () => {
+  const mockQuote = createMockQuote({
+    quote: 'The only way to do great work is to love what you do.',
+    author: 'Steve Jobs',
+    interpretation: 'This quote emphasizes the importance of passion in achieving excellence.',
+    usage: 'Perfect for motivational speeches and career guidance.',
+  });
+
+  // Helper function to render App with ThemeProvider
+  const renderWithTheme = (component) => {
+    return render(
+      <ThemeProvider>
+        {component}
+      </ThemeProvider>
+    );
+  };
+
+  beforeEach(() => {
+    // Reset all mocks
+    jest.clearAllMocks();
+    
+    // Reset localStorage mock
+    localStorageMock.clear();
+    localStorageMock.getItem.mockClear();
+    localStorageMock.setItem.mockClear();
+    
+    // Setup default mock implementations
+    const QuoteService = require('../../services/QuoteService.js');
+    const InterpretationEngine = require('../../services/InterpretationEngine.js');
+    const UsageEngine = require('../../services/UsageEngine.js');
+    const StorageService = require('../../services/StorageService.js');
+
+    QuoteService.fetchRandomQuote.mockResolvedValue(mockQuote);
+    InterpretationEngine.interpretQuote.mockReturnValue({
+      interpretation: mockQuote.interpretation,
+      theme: 'motivation',
+      confidence: 0.85,
+    });
+    UsageEngine.getUsage.mockReturnValue(mockQuote.usage);
+    StorageService.getFavorites.mockResolvedValue([]);
+    StorageService.isFavorite.mockReturnValue(false);
+  });
+
+  afterEach(() => {
+    jest.resetAllMocks();
+  });
+
+  test('renders the application header', () => {
+    renderWithTheme(<App />);
+    
+    const header = screen.getByRole('banner');
+    const title = screen.getByRole('heading', { name: /intelligent random quote generator/i });
+    
+    expect(header).toBeInTheDocument();
+    expect(title).toBeInTheDocument();
+  });
+
+  test('loads and displays a quote on initial render', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<App />);
+
+    // Initially should show loading state
+    expect(screen.getByTestId('quote-loader')).toBeInTheDocument();
+
+    // Wait for quote to load
+    await waitFor(() => {
+      expect(screen.queryByTestId('quote-loader')).not.toBeInTheDocument();
+    });
+
+    // Check if quote content is displayed
+    expect(screen.getByText(mockQuote.quote)).toBeInTheDocument();
+    expect(screen.getByText(mockQuote.author)).toBeInTheDocument();
+    expect(screen.getByText(mockQuote.interpretation)).toBeInTheDocument();
+    expect(screen.getByText(mockQuote.usage)).toBeInTheDocument();
+  });
+
+  test('generates a new quote when New Quote button is clicked', async () => {
+    const user = userEvent.setup();
+    const newMockQuote = createMockQuote({
+      quote: 'Innovation distinguishes between a leader and a follower.',
+      author: 'Steve Jobs',
+    });
+
+    const QuoteService = require('../../services/QuoteService.js');
+    QuoteService.fetchRandomQuote
+      .mockResolvedValueOnce(mockQuote)
+      .mockResolvedValueOnce(newMockQuote);
+
+    renderWithTheme(<App />);
+
+    // Wait for initial quote to load
+    await waitFor(() => {
+      expect(screen.getByText(mockQuote.quote)).toBeInTheDocument();
+    });
+
+    // Click new quote button
+    const newQuoteButton = screen.getByRole('button', { name: /new quote/i });
+    await user.click(newQuoteButton);
+
+    // Should show loading state
+    expect(screen.getByTestId('quote-loader')).toBeInTheDocument();
+
+    // Wait for new quote to load
+    await waitFor(() => {
+      expect(screen.getByText(newMockQuote.quote)).toBeInTheDocument();
+    });
+
+    expect(QuoteService.fetchRandomQuote).toHaveBeenCalledTimes(2);
+  });
+
+  test('copies quote to clipboard when Copy button is clicked', async () => {
+    const user = userEvent.setup();
+    const mockWriteText = jest.fn().mockResolvedValue();
+    
+    Object.assign(navigator, {
+      clipboard: {
+        writeText: mockWriteText,
+      },
+    });
+
+    renderWithTheme(<App />);
+
+    // Wait for quote to load
+    await waitFor(() => {
+      expect(screen.getByText(mockQuote.quote)).toBeInTheDocument();
+    });
+
+    // Click copy button
+    const copyButton = screen.getByRole('button', { name: /copy/i });
+    await user.click(copyButton);
+
+    // Check if clipboard API was called with correct content
+    expect(mockWriteText).toHaveBeenCalledWith(
+      `"${mockQuote.quote}" - ${mockQuote.author}`
+    );
+  });
+
+  test('shares quote when Share button is clicked', async () => {
+    const user = userEvent.setup();
+    const mockShare = jest.fn().mockResolvedValue();
+    
+    Object.assign(navigator, {
+      share: mockShare,
+    });
+
+    renderWithTheme(<App />);
+
+    // Wait for quote to load
+    await waitFor(() => {
+      expect(screen.getByText(mockQuote.quote)).toBeInTheDocument();
+    });
+
+    // Click share button
+    const shareButton = screen.getByRole('button', { name: /share/i });
+    await user.click(shareButton);
+
+    // Check if share API was called
+    expect(mockShare).toHaveBeenCalledWith({
+      title: 'Inspirational Quote',
+      text: `"${mockQuote.quote}" - ${mockQuote.author}`,
+    });
+  });
+
+  test('toggles favorite status when Favorite button is clicked', async () => {
+    const user = userEvent.setup();
+    const StorageService = require('../../services/StorageService.js');
+    
+    StorageService.isFavorite
+      .mockReturnValue(false)
+      .mockReturnValue(true);
+
+    renderWithTheme(<App />);
+
+    // Wait for quote to load
+    await waitFor(() => {
+      expect(screen.getByText(mockQuote.quote)).toBeInTheDocument();
+    });
+
+    // Click favorite button
+    const favoriteButton = screen.getByRole('button', { name: /favorite/i });
+    await user.click(favoriteButton);
+
+    // Check if addFavorite was called
+    expect(StorageService.addFavorite).toHaveBeenCalledWith(
+      expect.objectContaining({
+        quote: mockQuote.quote,
+        author: mockQuote.author,
+      })
+    );
+  });
+
+  test('handles API failure gracefully', async () => {
+    const user = userEvent.setup();
+    const QuoteService = require('../../services/QuoteService.js');
+    
+    QuoteService.fetchRandomQuote.mockRejectedValue(new Error('Network error'));
+    QuoteService.getFallbackQuote.mockResolvedValue(mockQuote);
+
+    renderWithTheme(<App />);
+
+    // Wait for fallback quote to load
+    await waitFor(() => {
+      expect(screen.getByText(mockQuote.quote)).toBeInTheDocument();
+    });
+
+    // Should have tried API first, then fallback
+    expect(QuoteService.fetchRandomQuote).toHaveBeenCalled();
+    expect(QuoteService.getFallbackQuote).toHaveBeenCalled();
+  });
+
+  test('displays error message when all quote sources fail', async () => {
+    const QuoteService = require('../../services/QuoteService.js');
+    
+    QuoteService.fetchRandomQuote.mockRejectedValue(new Error('Network error'));
+    QuoteService.getFallbackQuote.mockRejectedValue(new Error('No fallback available'));
+
+    renderWithTheme(<App />);
+
+    // Wait for error message to appear
+    await waitFor(() => {
+      expect(screen.getByText(/unable to load quote/i)).toBeInTheDocument();
+    });
+  });
+
+  test('loads favorites from localStorage on mount', async () => {
+    const mockFavorites = [
+      createMockQuote({ id: 'fav-1', quote: 'Favorite quote 1' }),
+      createMockQuote({ id: 'fav-2', quote: 'Favorite quote 2' }),
+    ];
+
+    const StorageService = require('../../services/StorageService.js');
+    StorageService.getFavorites.mockResolvedValue(mockFavorites);
+
+    renderWithTheme(<App />);
+
+    // Check if getFavorites was called
+    expect(StorageService.getFavorites).toHaveBeenCalled();
+  });
+
+  test('maintains proper accessibility attributes', async () => {
+    renderWithTheme(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByText(mockQuote.quote)).toBeInTheDocument();
+    });
+
+    // Check for proper ARIA labels
+    const newQuoteButton = screen.getByRole('button', { name: /new quote/i });
+    expect(newQuoteButton).toHaveAttribute('aria-label');
+
+    // Check for proper heading hierarchy
+    const mainHeading = screen.getByRole('heading', { level: 1 });
+    expect(mainHeading).toBeInTheDocument();
+  });
+});
