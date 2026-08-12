@@ -26,3 +26,7 @@ dist-ssr
 # Coverage reports
 coverage/
 *.lcov
+
+# Environment files
+.env*
+!.env.example
