@@ -31,6 +31,7 @@
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.17",
     "framer-motion": "^12.23.24",
+    "html-to-image": "^1.11.13",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },
@@ -48,6 +49,7 @@
     "@vitejs/plugin-react": "^5.1.1",
     "autoprefixer": "^10.4.22",
     "babel-jest": "^30.2.0",
+    "baseline-browser-mapping": "^2.11.13",
     "bundlesize": "^0.18.1",
     "eslint": "^9.39.1",
     "eslint-config-prettier": "^10.1.8",
