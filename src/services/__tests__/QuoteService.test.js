@@ -45,7 +45,7 @@ jest.mock('../../utils/errorHandler.js', () => ({
 import { fetchQuote, getFallbackQuote, fetchMultipleQuotes } from '../QuoteService.js';
 import { selectRandomQuote } from '../../utils/selectRandomQuote.js';
 import { fallbackQuotes } from '../../data/fallbackQuotes.js';
-import { categorizeError, ErrorTypes, createRetryFunction } from '../../utils/errorHandler.js';
+import { categorizeError, ErrorTypes } from '../../utils/errorHandler.js';
 
 // Setup mocks before describe block to ensure they're available when module loads
 const mockApiResponse = {

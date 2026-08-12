@@ -1,6 +1,3 @@
-import React from 'react';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { fetchQuote } from '../services/QuoteService';
 import { saveFavorite, getFavorites } from '../services/StorageService';
 
@@ -170,7 +167,6 @@ describe('Basic Integration Tests', () => {
     expect(favorites).toContain(quote);
 
     // 4. Test error propagation
-    const storageError = new Error('Storage full');
     saveFavorite.mockReturnValue(false);
     const failResult = saveFavorite(quote);
     expect(failResult).toBe(false);
