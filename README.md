@@ -44,31 +44,25 @@ npm run build
 
 ## 🛠️ Technology Stack
 
-- **Frontend**: React 18 with Vite
+- **Frontend**: React 19 with Vite
 - **Styling**: Tailwind CSS
 - **Animations**: Framer Motion
-- **API**: quotable.io with fallback JSON
+- **API**: quotable.io with stoic-quotes.com fallback and local JSON
 - **Storage**: Browser LocalStorage
-- **Build Tool**: Vite with Rollup
+- **Build Tool**: Vite with Rolldown
 
 ## 📁 Project Structure
 
 ```
 src/
-├── components/
-│   ├── Header.jsx          # App header with animations
-│   ├── QuoteCard.jsx       # Main quote display component
-│   └── Loader.jsx          # Loading spinner
-├── utils/
-│   ├── interpretQuote.js   # Quote interpretation engine
-│   ├── getUsage.js         # Usage suggestion logic
-│   ├── localStorage.js     # Favorites management
-│   ├── quoteApi.js         # API integration with fallback
-│   └── selectRandomQuote.js # Random quote selector
-├── data/
-│   └── fallbackQuotes.json # Offline quote database
-├── App.jsx                 # Main application component
-└── index.css               # Tailwind CSS styles
+├── components/        # React components
+├── context/           # Theme and toast providers
+├── data/              # Offline quote database
+├── services/          # Quote, interpretation, usage, and storage services
+├── tests/             # Test helpers and mocks
+├── utils/             # Accessibility, keyboard navigation, error handling, and utilities
+├── App.jsx            # Main application component
+└── index.css          # Tailwind CSS styles
 ```
 
 ## 🧠 Intelligent Features
