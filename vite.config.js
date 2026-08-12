@@ -1,10 +1,11 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { resolve } from 'path'
 
 // https://vite.dev/config/
 export default defineConfig(({ mode }) => {
   const isProduction = mode === 'production'
+  const env = loadEnv(mode, __dirname, 'VITE_')
   
   return {
     plugins: [react()],
@@ -89,6 +90,13 @@ export default defineConfig(({ mode }) => {
       host: true
     },
     // Environment variables prefix
-    envPrefix: 'VITE_'
+    envPrefix: 'VITE_',
+    // Expose selected environment variables to client as process.env
+    define: {
+      'process.env.VITE_ENABLE_ERROR_REPORTING': JSON.stringify(env.VITE_ENABLE_ERROR_REPORTING),
+      'process.env.VITE_API_BASE_URL': JSON.stringify(env.VITE_API_BASE_URL || 'https://api.quotable.io/random'),
+      'process.env.VITE_FALLBACK_API_URL': JSON.stringify(env.VITE_FALLBACK_API_URL || 'https://stoic-quotes.com/api/quote'),
+      'process.env.VITE_ENABLE_SERVICE_WORKER': JSON.stringify(env.VITE_ENABLE_SERVICE_WORKER || 'true'),
+    }
   }
 })

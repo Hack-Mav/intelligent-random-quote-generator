@@ -1,80 +1,129 @@
+import DOMPurify from 'dompurify';
 import { selectRandomQuote } from '../utils/selectRandomQuote';
 import { fallbackQuotes } from '../data/fallbackQuotes';
 import { createRetryFunction, categorizeError, ErrorTypes } from '../utils/errorHandler';
 
-const API_URL = 'https://api.quotable.io/random';
-const FALLBACK_API_URL = 'https://stoic-quotes.com/api/quote'; // Alternative API
+const sanitizeQuoteText = (text) => {
+  const cleanHtml = DOMPurify.sanitize(text, { ALLOWED_TAGS: [] });
+  const temp = document.createElement('div');
+  temp.innerHTML = cleanHtml;
+  return temp.textContent.trim();
+};
+
+const API_URL = process.env.VITE_API_BASE_URL || 'https://api.quotable.io/random';
+const FALLBACK_API_URL = process.env.VITE_FALLBACK_API_URL || 'https://stoic-quotes.com/api/quote'; // Alternative API
 const MAX_RETRIES = 1; // Reduced from 2 to minimize redundant requests
 
 // Track active requests to prevent duplicates
 const activeRequests = new Map();
 
-// Enhanced fetch with retry mechanism and fallback API
-const fetchQuoteWithRetry = createRetryFunction(async () => {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 3000); // 3 second timeout
-  
+// Circuit breaker state to back off after repeated API failures
+const CIRCUIT_THRESHOLD = 10;
+const CIRCUIT_TIMEOUT = 30000; // 30 seconds
+
+const circuitBreaker = {
+  state: 'CLOSED', // 'CLOSED' | 'OPEN' | 'HALF_OPEN'
+  failures: 0,
+  nextAttempt: 0,
+};
+
+// Quote cache in localStorage to reduce API dependency
+const QUOTE_CACHE_KEY = 'quote-cache';
+const MAX_CACHED_QUOTES = 20;
+
+const getCachedQuotes = () => {
   try {
-    // Try primary API first
-    const response = await fetch(API_URL, {
+    const stored = localStorage.getItem(QUOTE_CACHE_KEY);
+    return stored ? JSON.parse(stored) : [];
+  } catch {
+    return [];
+  }
+};
+
+const saveCachedQuotes = (quotes) => {
+  try {
+    localStorage.setItem(QUOTE_CACHE_KEY, JSON.stringify(quotes));
+  } catch {
+    // Storage may be disabled or full; gracefully fall back to no cache
+  }
+};
+
+const cacheQuote = (quote) => {
+  const quotes = getCachedQuotes();
+  const exists = quotes.some(q => q.quote === quote.quote && q.author === quote.author);
+  if (exists) return;
+  const newQuotes = [quote, ...quotes].slice(0, MAX_CACHED_QUOTES);
+  saveCachedQuotes(newQuotes);
+};
+
+const getRandomCachedQuote = () => {
+  const quotes = getCachedQuotes();
+  return quotes.length > 0 ? selectRandomQuote(quotes) : null;
+};
+
+// Fetch with a per-request timeout and cleanup
+const fetchWithTimeout = async (url, timeout = 3000) => {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+
+  try {
+    const response = await fetch(url, {
       signal: controller.signal,
       headers: {
         'Accept': 'application/json',
       }
     });
-    
-    clearTimeout(timeoutId);
-    
+
     if (!response.ok) {
       const error = new Error(`HTTP error! status: ${response.status}`);
       error.status = response.status;
       throw error;
     }
-    
-    const data = await response.json();
-    
+
+    return await response.json();
+  } finally {
+    clearTimeout(timeoutId);
+  }
+};
+
+// Enhanced fetch with retry mechanism and fallback API
+const fetchQuoteWithRetry = createRetryFunction(async () => {
+  try {
+    // Try primary API first
+    const data = await fetchWithTimeout(API_URL, 3000);
+
     if (!data.content || !data.author) {
       throw new Error('Invalid quote data received');
     }
-    
+
     return {
-      quote: data.content.trim(),
-      author: data.author.trim() || 'Unknown'
+      quote: sanitizeQuoteText(data.content),
+      author: sanitizeQuoteText(data.author) || 'Unknown'
     };
-    
-  } catch (error) {
-    clearTimeout(timeoutId);
-    
+
+  } catch (primaryError) {
     // If primary API fails, try fallback API
     try {
-      const fallbackResponse = await fetch(FALLBACK_API_URL, {
-        signal: controller.signal,
-        headers: {
-          'Accept': 'application/json',
-        }
-      });
-      
-      if (fallbackResponse.ok) {
-        const fallbackData = await fallbackResponse.json();
-        if (fallbackData.text && fallbackData.author) {
-          return {
-            quote: fallbackData.text.trim(),
-            author: fallbackData.author.trim() || 'Unknown'
-          };
-        }
+      const fallbackData = await fetchWithTimeout(FALLBACK_API_URL, 3000);
+
+      if (fallbackData.text && fallbackData.author) {
+        return {
+          quote: sanitizeQuoteText(fallbackData.text),
+          author: sanitizeQuoteText(fallbackData.author) || 'Unknown'
+        };
       }
     } catch {
       // Fallback API failed, will use local fallback quotes
     }
-    
+
     // Enhance error with more context
-    if (error.name === 'AbortError') {
+    if (primaryError.name === 'AbortError') {
       const timeoutError = new Error('Request timeout - API took too long to respond');
       timeoutError.type = ErrorTypes.NETWORK_ERROR;
       throw timeoutError;
     }
-    
-    throw error;
+
+    throw primaryError;
   }
 }, MAX_RETRIES + 1); // +1 for initial attempt
 
@@ -92,22 +141,42 @@ export const fetchQuote = async (options = {}) => {
   // Create the request promise
   const requestPromise = (async () => {
     try {
+      // Check circuit breaker before making network calls
+      if (circuitBreaker.state === 'OPEN') {
+        if (Date.now() < circuitBreaker.nextAttempt) {
+          throw new Error('Circuit breaker is open - using cached/fallback quotes');
+        }
+        circuitBreaker.state = 'HALF_OPEN';
+      }
+
       const result = await fetchQuoteWithRetry();
+      circuitBreaker.failures = 0;
+      circuitBreaker.state = 'CLOSED';
+      cacheQuote(result);
       return result;
     } catch (error) {
+      if (circuitBreaker.state !== 'OPEN') {
+        circuitBreaker.failures += 1;
+        if (circuitBreaker.failures >= CIRCUIT_THRESHOLD) {
+          circuitBreaker.state = 'OPEN';
+          circuitBreaker.nextAttempt = Date.now() + CIRCUIT_TIMEOUT;
+        }
+      }
+
       const errorInfo = categorizeError(error);
-      
-      // Show toast notification if provided
-      if (showToast && errorInfo.type !== ErrorTypes.PARSE_ERROR) {
+
+      // Show toast notification if provided, unless the circuit is open
+      if (showToast && circuitBreaker.state !== 'OPEN' && errorInfo.type !== ErrorTypes.PARSE_ERROR) {
         // Don't show toast for parse errors since we'll retry silently
         showToast(errorInfo.userMessage, errorInfo.severity === 'low' ? 'info' : 'warning');
       }
-      
-      // Use fallback unless explicitly disabled
+
+      // Use cached quote or fallback unless explicitly disabled
       if (useFallback) {
-        return selectRandomQuote(fallbackQuotes);
+        const cached = getRandomCachedQuote();
+        return cached || selectRandomQuote(fallbackQuotes);
       }
-      
+
       throw errorInfo;
     } finally {
       // Clean up the active request
