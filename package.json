@@ -25,11 +25,11 @@
     "perf:report": "node -e \"const PerformanceMonitor = require('./src/utils/performanceMonitor.js').default; console.log(JSON.stringify(PerformanceMonitor.getInstance().getReport(), null, 2));\"",
     "clean": "rimraf dist",
     "clean:all": "rimraf dist node_modules/.cache",
-    "size-check": "npm run build && npx bundlesize",
     "bundle:check": "node scripts/bundle-size-monitor.js"
   },
   "dependencies": {
     "@tailwindcss/postcss": "^4.1.17",
+    "dompurify": "^3.4.13",
     "framer-motion": "^12.23.24",
     "html-to-image": "^1.11.13",
     "react": "^19.2.0",
@@ -50,7 +50,6 @@
     "autoprefixer": "^10.4.22",
     "babel-jest": "^30.2.0",
     "baseline-browser-mapping": "^2.11.13",
-    "bundlesize": "^0.18.1",
     "eslint": "^9.39.1",
     "eslint-config-prettier": "^10.1.8",
     "eslint-plugin-prettier": "^5.5.4",

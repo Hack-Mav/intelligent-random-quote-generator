@@ -164,17 +164,18 @@ export const categorizeError = (error) => {
 };
 
 // Enhanced error logging
+const isErrorReportingEnabled = () =>
+  process.env.VITE_ENABLE_ERROR_REPORTING === 'true';
+
 export const logError = (errorInfo, context = {}) => {
   const { type, severity, message, originalError } = errorInfo;
-  
+
   const logData = {
     timestamp: new Date().toISOString(),
     type,
     severity,
     message,
     context,
-    userAgent: navigator.userAgent,
-    url: window.location.href,
     originalError: originalError ? {
       name: originalError.name,
       message: originalError.message,
@@ -200,10 +201,9 @@ export const logError = (errorInfo, context = {}) => {
       console.log('📋 ERROR LOG:', logData);
   }
 
-  // In production, you might want to send this to an error tracking service
-  if (process.env.NODE_ENV === 'production' && severity !== ErrorSeverity.LOW) {
-    // Example: sendToErrorService(logData);
-    console.log('Would send to error service:', logData);
+  // Send to an error tracking service only when explicitly enabled
+  if (process.env.NODE_ENV === 'production' && isErrorReportingEnabled() && severity !== ErrorSeverity.LOW) {
+    // sendToErrorService(logData);
   }
 
   return logData;

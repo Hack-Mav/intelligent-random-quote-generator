@@ -33,7 +33,6 @@ class ErrorBoundary extends React.Component {
     logError(errorCategory, {
       componentStack: errorInfo.componentStack,
       retryCount: this.state.retryCount,
-      userAgent: navigator.userAgent,
       timestamp: new Date().toISOString()
     });
   }
@@ -189,9 +188,9 @@ const ErrorBoundaryUI = ({ error, errorInfo, errorCategory, onReset, onReload, r
               className={`w-full px-6 py-3 rounded-xl font-semibold transition-all duration-200 ${theme.buttonPrimary}`}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.98 }}
-              aria-label="Try again to recover from error"
+              aria-label="Try another quote to recover from error"
             >
-              Try Again {retryCount > 0 && `(${retryCount}/3)`}
+              Try Another Quote {retryCount > 0 && `(${retryCount}/3)`}
             </motion.button>
           )}
           
