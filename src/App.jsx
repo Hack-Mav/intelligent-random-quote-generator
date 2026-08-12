@@ -1,6 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, lazy, Suspense, useRef } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { toPng } from 'html-to-image';
 import Header from './components/Header';
 import Loader from './components/Loader';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -30,19 +29,24 @@ function AppContent() {
   const [showFavorites, setShowFavorites] = useState(false);
   const [hasLoadedInitialQuote, setHasLoadedInitialQuote] = useState(false);
   const [isLiked, setIsLiked] = useState(false);
-  const [usageIndex, setUsageIndex] = useState(0);
+  const [usage, setUsage] = useState({ suggestions: [], index: 0 });
 
   const toast = useToast();
   const { announce } = useKeyboardAnnouncements();
   const shareCardRef = useRef(null);
+  const lastLoadTime = useRef(0);
 
   const loadQuote = useCallback(async () => {
     if (isLoading) return;
 
+    const now = Date.now();
+    if (now - lastLoadTime.current < 500) return;
+    lastLoadTime.current = now;
+
     return PerformanceMonitor.measure('quoteGeneration', async () => {
       setIsLoading(true);
       setError(null);
-      setUsageIndex(0);
+      setUsage({ suggestions: [], index: 0 });
 
       try {
         const newQuote = await fetchQuote({
@@ -91,7 +95,7 @@ function AppContent() {
     setQuote(favoriteQuote);
     setIsLiked(isFavorite(favoriteQuote));
     setShowFavorites(false);
-    setUsageIndex(0);
+    setUsage({ suggestions: [], index: 0 });
     toast.success('Favorite quote loaded!');
     announce(`Loaded favorite quote: ${favoriteQuote.quote.substring(0, 50)}...`);
   }, [toast, announce]);
@@ -150,6 +154,7 @@ function AppContent() {
   const handleShareImage = useCallback(async () => {
     if (!shareCardRef.current) return;
     try {
+      const { toPng } = await import('html-to-image');
       const dataUrl = await toPng(shareCardRef.current, { cacheBust: true, pixelRatio: 2 });
       const link = document.createElement('a');
       link.download = `quote-${Date.now()}.png`;
@@ -178,22 +183,38 @@ function AppContent() {
     [interpretationResult]
   );
 
-  const usageSuggestions = useMemo(() => {
-    const suggestions = [];
-    for (let i = 0; i < 5; i++) suggestions.push(getUsage(quoteText));
-    return [...new Set(suggestions)];
-  }, [quoteText]);
-
+  // Generate the first usage suggestion when the quote changes,
+  // then generate additional ones on demand to avoid wasteful work.
   useEffect(() => {
-    setUsageIndex(0);
+    if (quoteText) {
+      setUsage({ suggestions: [getUsage(quoteText)], index: 0 });
+    }
   }, [quoteText]);
 
-  const currentUsage = useMemo(() => usageSuggestions[usageIndex], [usageSuggestions, usageIndex]);
+  const currentUsage = usage.suggestions[usage.index] || '';
 
   const handleToggleUsage = useCallback(() => {
-    setUsageIndex((prev) => (prev + 1) % usageSuggestions.length);
+    setUsage((prev) => {
+      const nextIndex = (prev.index + 1) % 5;
+      if (nextIndex < prev.suggestions.length) {
+        return { ...prev, index: nextIndex };
+      }
+      if (prev.suggestions.length >= 5) {
+        return { ...prev, index: 0 };
+      }
+      let attempts = 0;
+      let newUsage = getUsage(quoteText);
+      while (attempts < 5 && prev.suggestions.includes(newUsage)) {
+        newUsage = getUsage(quoteText);
+        attempts += 1;
+      }
+      if (prev.suggestions.includes(newUsage)) {
+        return { ...prev, index: 0 };
+      }
+      return { suggestions: [...prev.suggestions, newUsage], index: nextIndex };
+    });
     announce('New usage suggestion loaded');
-  }, [usageSuggestions.length, announce]);
+  }, [quoteText, announce]);
 
   const keyboardActions = useMemo(
     () => [
@@ -270,7 +291,7 @@ function AppContent() {
                     confidence={confidence}
                     interpretationTheme={interpretationTheme}
                     currentUsage={currentUsage}
-                    usageSuggestions={usageSuggestions}
+                    usageSuggestions={usage.suggestions}
                     onToggleUsage={handleToggleUsage}
                   />
                 </Suspense>

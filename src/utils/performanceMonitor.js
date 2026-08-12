@@ -200,7 +200,7 @@ class PerformanceMonitor {
    * Start monitoring animation performance
    */
   startAnimationMonitoring() {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || this.observers.has('animation')) return;
 
     let frameCount = 0;
     let lastTime = performance.now();
@@ -239,10 +239,11 @@ class PerformanceMonitor {
    * Monitor memory usage (if available)
    */
   startMemoryMonitoring() {
-    if (typeof window === 'undefined' || !performance.memory) return;
+    if (typeof window === 'undefined' || this.observers.has('memory')) return;
+    if (typeof performance === 'undefined' || !performance.memory) return;
 
     const measureMemory = () => {
-      if (performance.memory) {
+      if (performance && performance.memory) {
         const usedMemory = performance.memory.usedJSHeapSize / (1024 * 1024); // Convert to MB
         this.recordMetric('memoryUsage', usedMemory, usedMemory < this.thresholds.memoryUsage ? 'success' : 'warning');
       }
