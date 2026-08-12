@@ -1,7 +1,6 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getFavorites, removeFavorite } from '../services/StorageService';
-import { useTheme } from '../context/ThemeContext';
 import { useToast } from './Toast';
 import { handleError } from '../utils/errorHandler';
 import { useKeyboardAnnouncements } from '../utils/useKeyboardNavigation';
@@ -9,35 +8,22 @@ import { useKeyboardAnnouncements } from '../utils/useKeyboardNavigation';
 const FavoritesList = React.memo(({ onBack, onSelectQuote }) => {
   const [favorites, setFavorites] = useState(getFavorites());
   const [removingId, setRemovingId] = useState(null);
-  const { theme } = useTheme();
   const toast = useToast();
   const { announce } = useKeyboardAnnouncements();
 
-  // Refresh favorites from storage - currently unused but kept for future features
-  // const refreshFavorites = useCallback(() => {
-  //   setFavorites(getFavorites());
-  // }, []);
-
-  // Handle removing a favorite
   const handleRemoveFavorite = useCallback(async (favorite, event) => {
-    // Stop event propagation to prevent quote selection
     event.stopPropagation();
-    
-    setRemovingId(favorite.id || `${favorite.quote}-${favorite.author}`);
-    
+    const id = favorite.id || `${favorite.quote}-${favorite.author}`;
+    setRemovingId(id);
+
     try {
       const success = removeFavorite(favorite);
       if (success) {
-        // Update local state
-        setFavorites(prev => prev.filter(fav => 
-          !(fav.quote === favorite.quote && fav.author === favorite.author)
-        ));
-        
+        setFavorites((prev) => prev.filter((fav) => !(fav.quote === favorite.quote && fav.author === favorite.author)));
         toast.info('Quote removed from favorites');
         announce('Quote removed from favorites');
       } else {
         toast.error('Failed to remove favorite');
-        announce('Failed to remove favorite');
       }
     } catch (error) {
       handleError(error, toast, { operation: 'removeFavorite' });
@@ -47,7 +33,6 @@ const FavoritesList = React.memo(({ onBack, onSelectQuote }) => {
     }
   }, [toast, announce]);
 
-  // Handle selecting a favorite quote
   const handleSelectQuote = useCallback((favorite) => {
     if (onSelectQuote) {
       onSelectQuote(favorite);
@@ -55,290 +40,134 @@ const FavoritesList = React.memo(({ onBack, onSelectQuote }) => {
     }
   }, [onSelectQuote, announce]);
 
-  // Format timestamp for display
   const formatDate = useCallback((timestamp) => {
     try {
       const date = new Date(timestamp);
-      return date.toLocaleDateString('en-US', { 
-        month: 'short', 
-        day: 'numeric', 
-        year: 'numeric' 
-      });
+      return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     } catch {
       return 'Unknown date';
     }
   }, []);
 
-  // Sort favorites by timestamp (newest first)
   const sortedFavorites = useMemo(() => {
-    return [...favorites].sort((a, b) => {
-      const dateA = new Date(a.timestamp || 0);
-      const dateB = new Date(b.timestamp || 0);
-      return dateB - dateA;
-    });
+    return [...favorites].sort((a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0));
   }, [favorites]);
 
-  // Empty state component
   const EmptyState = () => (
     <motion.div
-      className="text-center py-16 px-4"
+      className="flex flex-col items-center justify-center py-20 px-6 text-center"
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.6 }}
+      transition={{ duration: 0.5 }}
     >
-      <motion.div
-        className="text-6xl mb-6"
-        animate={{ scale: [1, 1.1, 1] }}
-        transition={{ duration: 2, repeat: Infinity }}
-        aria-hidden="true"
-      >
-        🤍
-      </motion.div>
-      
-      <motion.h2
-        className={`text-2xl sm:text-3xl font-bold ${theme.text} mb-4`}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.2 }}
-      >
-        No Favorites Yet
-      </motion.h2>
-      
-      <motion.p
-        className={`${theme.textSecondary} text-lg max-w-md mx-auto mb-8 leading-relaxed`}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.3 }}
-      >
-        Start building your collection of inspiring quotes! Click the heart icon on any quote to add it to your favorites.
-      </motion.p>
-      
+      <div className="w-16 h-16 rounded-2xl bg-white/5 flex items-center justify-center mb-6 border border-white/10">
+        <svg className="w-8 h-8 text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+        </svg>
+      </div>
+      <h2 className="text-2xl font-bold text-slate-200 mb-3">No Favorites Yet</h2>
+      <p className="text-slate-400 max-w-[320px] leading-relaxed mb-8">
+        Save quotes you love by tapping the heart, and they’ll appear here.
+      </p>
       <motion.button
         onClick={onBack}
-        className={`px-6 py-3 rounded-xl font-semibold transition-all duration-200 ${theme.buttonPrimary} min-h-[44px]`}
-        whileHover={{ scale: 1.02, y: -1 }}
+        className="button-primary px-6 py-3 rounded-xl font-semibold"
+        whileHover={{ scale: 1.02 }}
         whileTap={{ scale: 0.98 }}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ delay: 0.4 }}
-        aria-label="Go back to quote generator"
+        type="button"
       >
-        <span className="flex items-center gap-2">
-          <span aria-hidden="true">🔄</span>
-          Discover Quotes
-        </span>
+        Discover Quotes
       </motion.button>
     </motion.div>
   );
 
-  // Favorite item component
   const FavoriteItem = React.memo(({ favorite, index }) => (
     <motion.div
-      className={`${theme.cardBg} rounded-xl p-4 sm:p-6 cursor-pointer transition-all duration-200 relative group ${theme.shadow}`}
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, delay: index * 0.1 }}
-      whileHover={{ 
-        scale: 1.02, 
-        y: -2,
-        transition: { duration: 0.2 }
-      }}
-      whileTap={{ scale: 0.98 }}
+      className="group relative p-4 sm:p-5 rounded-2xl glass-panel hover:border-violet-500/30 hover:bg-slate-800/40 transition-all duration-200 cursor-pointer"
+      initial={{ opacity: 0, x: 24 }}
+      animate={{ opacity: 1, x: 0 }}
+      exit={{ opacity: 0, x: 24 }}
+      transition={{ duration: 0.3, delay: index * 0.05 }}
       onClick={() => handleSelectQuote(favorite)}
       role="button"
       tabIndex={0}
-      aria-label={`Quote: ${favorite.quote.substring(0, 50)}... by ${favorite.author}. Press Enter or click to select, Delete to remove.`}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') {
-          handleSelectQuote(favorite);
-        } else if (e.key === 'Delete') {
-          handleRemoveFavorite(favorite, e);
-        }
-      }}
+      aria-label={`Quote: ${favorite.quote.substring(0, 50)}... by ${favorite.author}`}
+      onKeyDown={(e) => e.key === 'Enter' && handleSelectQuote(favorite)}
     >
-      {/* Remove button */}
       <motion.button
         onClick={(e) => handleRemoveFavorite(favorite, e)}
-        className={`absolute top-2 right-2 p-2 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity duration-200 ${theme.buttonSecondary} hover:bg-red-500 hover:text-white`}
+        className="absolute top-3 right-3 p-2 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity bg-white/5 hover:bg-rose-500/20 text-slate-400 hover:text-rose-300 border border-white/5"
         whileHover={{ scale: 1.1 }}
         whileTap={{ scale: 0.9 }}
         aria-label="Remove from favorites"
-        title="Remove from favorites"
         disabled={removingId === (favorite.id || `${favorite.quote}-${favorite.author}`)}
+        type="button"
       >
         {removingId === (favorite.id || `${favorite.quote}-${favorite.author}`) ? (
-          <motion.span
-            animate={{ rotate: 360 }}
-            transition={{ duration: 1, repeat: Infinity, ease: "linear" }}
-            aria-hidden="true"
-          >
-            🔄
-          </motion.span>
+          <span className="inline-block w-4 h-4 border-2 border-slate-500 border-t-slate-200 rounded-full animate-spin" />
         ) : (
-          <span aria-hidden="true">❌</span>
+          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
         )}
       </motion.button>
 
-      {/* Quote content */}
-      <div className="mb-3 pr-8">
-        <blockquote className={`${theme.text} text-base sm:text-lg font-medium leading-relaxed`}>
-          "{favorite.quote}"
-        </blockquote>
-      </div>
-
-      {/* Author and timestamp */}
-      <div className={`flex justify-between items-center ${theme.textSecondary} text-sm`}>
-        <cite className="font-medium not-italic">
-          — {favorite.author}
-        </cite>
-        <time 
-          dateTime={favorite.timestamp}
-          className="text-xs opacity-75"
-        >
+      <blockquote className="text-slate-200 text-base sm:text-lg font-medium leading-relaxed pr-10 mb-3">
+        “{favorite.quote}”
+      </blockquote>
+      <div className="flex justify-between items-center text-slate-500 text-sm">
+        <cite className="not-italic font-medium text-slate-400">— {favorite.author}</cite>
+        <time dateTime={favorite.timestamp} className="text-xs">
           {formatDate(favorite.timestamp)}
         </time>
       </div>
-
-      {/* Hover indicator */}
-      <motion.div
-        className={`absolute inset-0 rounded-xl border-2 ${theme.border} opacity-0 group-hover:opacity-100 pointer-events-none`}
-        initial={{ scale: 0.95 }}
-        whileHover={{ scale: 1 }}
-      />
     </motion.div>
   ));
 
   FavoriteItem.displayName = 'FavoriteItem';
 
-  if (favorites.length === 0) {
-    return (
-      <main 
-        className="min-h-screen py-8 px-4 sm:py-10 sm:px-6 md:py-12 md:px-8 lg:py-16 lg:px-12"
-        role="main"
-        aria-label="Favorites List"
-      >
-        <div className="max-w-4xl mx-auto w-full">
-          {/* Header with back button */}
-          <motion.div
-            className="flex items-center justify-between mb-8"
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
-          >
-            <motion.button
-              onClick={onBack}
-              className={`p-3 rounded-xl ${theme.buttonSecondary} transition-all duration-200`}
-              whileHover={{ scale: 1.02, y: -1 }}
-              whileTap={{ scale: 0.98 }}
-              aria-label="Go back to quote generator"
-            >
-              <span className="flex items-center gap-2">
-                <span aria-hidden="true">←</span>
-                Back
-              </span>
-            </motion.button>
-
-            <motion.h1
-              className={`text-3xl sm:text-4xl font-bold ${theme.text} flex items-center gap-3`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.2 }}
-            >
-              <span aria-hidden="true">❤️</span>
-              My Favorites
-            </motion.h1>
-
-            <div className="w-10" /> {/* Spacer for centering */}
-          </motion.div>
-
-          {/* Empty state */}
-          <EmptyState />
-        </div>
-      </main>
-    );
-  }
-
   return (
-    <main 
-      className="min-h-screen py-8 px-4 sm:py-10 sm:px-6 md:py-12 md:px-8 lg:py-16 lg:px-12"
-      role="main"
-      aria-label="Favorites List"
-    >
-      <div className="max-w-4xl mx-auto w-full">
-        {/* Header */}
-        <motion.header
-          className="flex items-center justify-between mb-8"
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
+    <div className="h-full w-full bg-[#05070c]/95 backdrop-blur-2xl border-l border-white/10 shadow-2xl flex flex-col">
+      <header className="flex items-center justify-between p-5 sm:p-6 border-b border-white/10">
+        <motion.button
+          onClick={onBack}
+          className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 transition-colors"
+          whileHover={{ x: -2 }}
+          whileTap={{ scale: 0.95 }}
+          aria-label="Go back to quote generator"
+          type="button"
         >
-          <motion.button
-            onClick={onBack}
-            className={`p-3 rounded-xl ${theme.buttonSecondary} transition-all duration-200`}
-            whileHover={{ scale: 1.02, y: -1 }}
-            whileTap={{ scale: 0.98 }}
-            aria-label="Go back to quote generator"
-          >
-            <span className="flex items-center gap-2">
-              <span aria-hidden="true">←</span>
-              Back
-            </span>
-          </motion.button>
-
-          <motion.div
-            className="text-center"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ delay: 0.2 }}
-          >
-            <h1 className={`text-3xl sm:text-4xl font-bold ${theme.text} flex items-center gap-3 justify-center`}>
-              <span aria-hidden="true">❤️</span>
-              My Favorites
-            </h1>
-            <motion.p
-              className={`${theme.textSecondary} mt-2`}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              transition={{ delay: 0.3 }}
-            >
-              {favorites.length} {favorites.length === 1 ? 'Quote' : 'Quotes'} Saved
-            </motion.p>
-          </motion.div>
-
-          <div className="w-10" /> {/* Spacer for centering */}
-        </motion.header>
-
-        {/* Favorites list */}
-        <motion.div
-          className="space-y-4"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.4 }}
-        >
-          <AnimatePresence>
-            {sortedFavorites.map((favorite, index) => (
-              <FavoriteItem
-                key={`${favorite.quote}-${favorite.author}-${favorite.timestamp || index}`}
-                favorite={favorite}
-                index={index}
-              />
-            ))}
-          </AnimatePresence>
-        </motion.div>
-
-        {/* Instructions */}
-        <motion.div
-          className={`mt-8 p-4 rounded-xl ${theme.name === 'glassmorphism' ? 'bg-white/10' : theme.name === 'gradient' ? 'bg-white/60' : theme.name === 'dark' ? 'bg-secondary-700/40' : 'bg-secondary-50/80'} backdrop-blur-sm text-center`}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.6 }}
-        >
-          <p className={`${theme.textSecondary} text-sm`}>
-            <span className="font-medium">Tips:</span> Click any quote to load it, or hover and click ❌ to remove. Press Enter to select or Delete to remove when focused.
+          <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
+          </svg>
+        </motion.button>
+        <div className="text-center">
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-100">Favorites</h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+            {favorites.length} {favorites.length === 1 ? 'quote' : 'quotes'} saved
           </p>
-        </motion.div>
-      </div>
-    </main>
+        </div>
+        <div className="w-10" />
+      </header>
+
+      <section className="flex-1 overflow-y-auto p-5 sm:p-6" aria-label="Favorites List">
+        {favorites.length === 0 ? (
+          <EmptyState />
+        ) : (
+          <motion.div className="space-y-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.2 }}>
+            <AnimatePresence>
+              {sortedFavorites.map((favorite, index) => (
+                <FavoriteItem
+                  key={`${favorite.quote}-${favorite.author}-${favorite.timestamp || index}`}
+                  favorite={favorite}
+                  index={index}
+                />
+              ))}
+            </AnimatePresence>
+          </motion.div>
+        )}
+      </section>
+    </div>
   );
 });
 

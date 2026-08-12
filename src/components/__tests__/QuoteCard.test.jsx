@@ -1,10 +1,9 @@
 import React from 'react';
 import { describe, test, expect, jest, beforeEach } from '@jest/globals';
-import { screen, fireEvent, waitFor, render } from '@testing-library/react';
+import { screen, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import QuoteCard from '../QuoteCard.jsx';
 import { createMockQuote } from '../../tests/utils/testUtils.js';
-import { mockQuoteService, mockInterpretationEngine, mockUsageEngine } from '../../tests/utils/componentHelpers.js';
 import { ThemeProvider } from '../../context/ThemeContext.jsx';
 
 // Mock the toast hook
@@ -57,6 +56,9 @@ describe('QuoteCard Component', () => {
     quote: mockQuote,
     onNewQuote: jest.fn(),
     isLoading: false,
+    onCopy: jest.fn().mockResolvedValue(),
+    onShare: jest.fn().mockImplementation(() => navigator.share({ title: 'Inspirational Quote', text: 'text' })),
+    onFavorite: jest.fn(),
   };
 
   // Helper function to render QuoteCard with ThemeProvider
@@ -77,7 +79,8 @@ describe('QuoteCard Component', () => {
   test('renders quote content correctly', () => {
     renderWithTheme(<QuoteCard {...defaultProps} />);
 
-    expect(screen.getByText(`"${mockQuote.quote}"`)).toBeInTheDocument();
+    const quoteContent = document.getElementById('quote-content');
+    expect(quoteContent).toHaveTextContent(mockQuote.quote);
     expect(screen.getByText(`— ${mockQuote.author}`)).toBeInTheDocument();
   });
 

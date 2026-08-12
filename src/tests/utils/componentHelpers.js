@@ -1,5 +1,4 @@
 import { screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 
 // QuoteCard component test helpers
 export const getQuoteCardElements = () => {

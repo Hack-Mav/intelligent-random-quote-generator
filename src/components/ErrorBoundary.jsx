@@ -149,7 +149,7 @@ const ErrorBoundaryUI = ({ error, errorInfo, errorCategory, onReset, onReload, r
       role="alert"
       aria-live="assertive"
     >
-      <div className="max-w-2xl w-full text-center">
+      <div className="max-w-[672px] w-full text-center">
         <motion.div
           initial={{ scale: 0.8, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
